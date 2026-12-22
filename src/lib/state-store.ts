@@ -41,7 +41,7 @@ async function rest(path: string, init: RequestInit & { prefer?: string } = {}) 
       ...(init.prefer ? { Prefer: init.prefer } : {}),
     },
     cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
+    signal: init.signal ?? AbortSignal.timeout(20_000),
   });
   if (!res.ok) throw new Error(`state store ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return res;
@@ -59,6 +59,14 @@ export async function readState(): Promise<{ raw: string | null; version: number
     return { raw: await readRuntimeText("db.json"), version: null };
   }
   return { raw: JSON.stringify(rows[0].data), version: Number(rows[0].version) };
+}
+
+/** Just the version number (a few bytes), to check whether a kept copy is still current. */
+export async function readStateVersion(): Promise<number | null> {
+  if (!pg()) return null;
+  const res = await rest(`shop_state?id=eq.${ROW_ID}&select=version`, { signal: AbortSignal.timeout(5_000) });
+  const rows = (await res.json()) as { version: number }[];
+  return rows.length ? Number(rows[0].version) : null;
 }
 
 /** Saves only if nobody else saved since `version` was read. Returns the new version. */

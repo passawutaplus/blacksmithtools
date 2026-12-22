@@ -1,6 +1,6 @@
 import Link from "next/link";
 import catalog from "@/data/shopee-catalog.json";
-import { listProducts } from "@/lib/db";
+import { listStorefrontProducts } from "@/lib/db";
 import { seedProducts } from "@/lib/seed";
 import { ProductCard } from "@/components/ProductCard";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -20,7 +20,7 @@ export default async function ShopPage({
   searchParams: Promise<{ q?: string; category?: string; brand?: string }>;
 }) {
   const sp = await searchParams;
-  const { products, brands, categories } = await listProducts({
+  const { products, brands, categories } = await listStorefrontProducts({
     q: sp.q,
     category: sp.category,
     brand: sp.brand,

@@ -1,12 +1,12 @@
 import type { MetadataRoute } from "next";
-import { listProducts, getBrandsAndCategories } from "@/lib/db";
+import { listStorefrontProducts, getStorefrontBrandsAndCategories } from "@/lib/db";
 import { assistantPages } from "@/lib/chang/catalog";
 import { listArticles } from "@/lib/articles";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-  const { products } = await listProducts();
-  const { brands } = await getBrandsAndCategories();
+  const { products } = await listStorefrontProducts();
+  const { brands } = await getStorefrontBrandsAndCategories();
 
   const staticPages = [
     "",

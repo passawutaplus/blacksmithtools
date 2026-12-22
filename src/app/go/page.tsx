@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { getProductBySlug, getSettings, listProducts } from "@/lib/db";
+import { getProductBySlug, getStorefrontSettings, listStorefrontProducts } from "@/lib/db";
 import { LinkPortal } from "@/components/LinkPortal";
 import { portalChemSlides, portalPrintSlides } from "@/lib/portal-links";
 
@@ -37,8 +37,8 @@ export default async function GoPage({
 }) {
   const { p } = await searchParams;
   const [settings, catalog, productData] = await Promise.all([
-    getSettings(),
-    listProducts(),
+    getStorefrontSettings(),
+    listStorefrontProducts(),
     p ? getProductBySlug(p) : Promise.resolve(null),
   ]);
 

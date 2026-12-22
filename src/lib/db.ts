@@ -1,5 +1,6 @@
 import "server-only";
 import path from "path";
+import { connection } from "next/server";
 import { nanoid } from "nanoid";
 import { brands, categories, CATALOG_VERSION, COPY_VERSION, defaultSettings, seedProducts, SHOP_ADDRESS, SHOP_ADDRESS_VERSION, SHOP_PHONE } from "./seed";
 import { linePricing, normalizeVariants, syncFromVariants } from "./product";
@@ -9,7 +10,8 @@ import { phonesMatch } from "./phone";
 import { completeThaiAddress } from "./thai-address";
 import { normalizeShopReview, sortShopReviews } from "./reviews";
 import { readRuntimeBytes, runtimeRoot, safeUploadName } from "./runtime-store";
-import { StateConflictError, readState, withStateRetry, writeState } from "./state-store";
+import { StateConflictError, readState, readStateVersion, stateBackend, withStateRetry, writeState } from "./state-store";
+import { createVersionedCache } from "./versioned-cache";
 
 /** Version each loaded state object was read at, for compare-and-swap saves. */
 const loadedVersion = new WeakMap<object, number | null>();
@@ -175,6 +177,52 @@ async function ensureDb(): Promise<DbShape> {
 async function saveDb(db: DbShape) {
   const next = await writeState(JSON.stringify(db), loadedVersion.get(db) ?? null);
   loadedVersion.set(db, next);
+  storefrontCache().expire();
+}
+
+/** What the public pages may show. Orders, payments and customer details never enter the kept copy. */
+type StorefrontData = Pick<DbShape, "products" | "brands" | "categories" | "testimonials" | "settings"> & {
+  soldByProduct: Map<string, number>;
+};
+
+const STOREFRONT_TTL_MS = 60_000;
+const STOREFRONT_RETRY_MS = 10_000;
+
+async function loadStorefront() {
+  const db = await ensureDb();
+  const value: StorefrontData = {
+    products: db.products,
+    brands: db.brands,
+    categories: db.categories,
+    testimonials: db.testimonials,
+    settings: withSettingDefaults(db.settings),
+    soldByProduct: countSold(db.orders),
+  };
+  return { value, version: loadedVersion.get(db) ?? null };
+}
+
+/** One copy per server process, shared by every page bundle. */
+const shared = globalThis as typeof globalThis & {
+  __storefrontCache?: ReturnType<typeof createVersionedCache<StorefrontData>>;
+};
+function storefrontCache() {
+  return (shared.__storefrontCache ??= createVersionedCache({
+    load: loadStorefront,
+    readVersion: readStateVersion,
+    ttlMs: STOREFRONT_TTL_MS,
+    retryMs: STOREFRONT_RETRY_MS,
+  }));
+}
+
+/**
+ * Shop data for public pages only: up to a minute old.
+ * Cart, checkout, bills and the back office must use the live readers instead.
+ */
+async function storefront(): Promise<StorefrontData> {
+  // A kept copy makes no request, so without this Next could freeze the page at build time.
+  await connection();
+  if (stateBackend() !== "postgres") return (await loadStorefront()).value;
+  return storefrontCache().get();
 }
 
 export async function readSlipBytes(filename: string) {
@@ -210,6 +258,20 @@ function pushEvent(order: Order, type: string, message: string, by = "system") {
 }
 
 const LEGACY_LINE_URL = "https://lin.ee/lgpCBi1";
+
+/** Same rules as getSettings, without saving anything. */
+function withSettingDefaults(settings: SiteSettings): SiteSettings {
+  const s = { ...defaultSettings, ...settings };
+  if (!s.lineUrl || s.lineUrl === LEGACY_LINE_URL) s.lineUrl = defaultSettings.lineUrl;
+  if (!s.tiktokShopUrl) s.tiktokShopUrl = defaultSettings.tiktokShopUrl;
+  if (!s.tiktokSocialUrl) s.tiktokSocialUrl = defaultSettings.tiktokSocialUrl;
+  if (!s.facebookUrl) s.facebookUrl = defaultSettings.facebookUrl;
+  return s;
+}
+
+export async function getStorefrontSettings() {
+  return { ...(await storefront()).settings };
+}
 
 async function getSettings__impl() {
   const db = await ensureDb();
@@ -258,7 +320,7 @@ export async function listShopReviews() {
 }
 
 export async function listPublishedReviews(productId?: string) {
-  const rows = (await listShopReviews()).filter((row) => row.published);
+  const rows = sortShopReviews((await storefront()).testimonials).filter((row) => row.published);
   if (!productId) return rows;
   const matched = rows.filter((row) => row.productId === productId);
   return matched.length ? matched : rows.filter((row) => !row.productId);
@@ -297,28 +359,44 @@ async function deleteShopReview__impl(id: string) {
 
 const SOLD_STATUSES: OrderStatus[] = ["paid", "packing", "shipped", "delivered", "completed"];
 
+function countSold(orders: Order[]) {
+  const sold = new Map<string, number>();
+  for (const o of orders) {
+    if (!SOLD_STATUSES.includes(o.status)) continue;
+    for (const i of o.items) sold.set(i.productId, (sold.get(i.productId) ?? 0) + i.quantity);
+  }
+  return sold;
+}
+
 /** Real numbers only: units on paid orders, stars from published reviews tied to this product. */
 export async function getProductStats(productId: string) {
-  const db = await ensureDb();
-  let sold = 0;
-  for (const o of db.orders) {
-    if (!SOLD_STATUSES.includes(o.status)) continue;
-    for (const i of o.items) if (i.productId === productId) sold += i.quantity;
-  }
+  const db = await storefront();
+  const sold = db.soldByProduct.get(productId) ?? 0;
   const rated = db.testimonials.filter((r) => r.published && r.productId === productId);
   const ratingCount = rated.length;
   const rating = ratingCount ? Math.round((rated.reduce((s, r) => s + r.stars, 0) / ratingCount) * 10) / 10 : 0;
   return { sold, rating, ratingCount };
 }
 
-export async function listProducts(filters?: {
+type ProductFilters = {
   brand?: string;
   category?: string;
   q?: string;
   featured?: boolean;
-}) {
-  const db = await ensureDb();
-  let items = db.products;
+};
+
+/** Live list, for the back office. */
+export async function listProducts(filters?: ProductFilters) {
+  return selectProducts(await ensureDb(), filters);
+}
+
+export async function listStorefrontProducts(filters?: ProductFilters) {
+  return selectProducts(await storefront(), filters);
+}
+
+function selectProducts(db: Pick<DbShape, "products" | "brands" | "categories">, filters?: ProductFilters) {
+  // Copies, so a page that sorts its list never reorders the shared one.
+  let items = [...db.products];
   if (filters?.brand) {
     const brand = db.brands.find((b) => b.slug === filters.brand);
     if (brand) items = items.filter((p) => p.brandIds.includes(brand.id));
@@ -343,11 +421,12 @@ export async function listProducts(filters?: {
         ),
     );
   }
-  return { products: items, brands: withBrandLogos(db.brands), categories: db.categories };
+  return { products: items, brands: withBrandLogos(db.brands), categories: [...db.categories] };
 }
 
+/** Public product page. */
 export async function getProductBySlug(slug: string) {
-  const db = await ensureDb();
+  const db = await storefront();
   const product = resolveProductRecord(db.products, slug);
   if (!product) return null;
   return {
@@ -1296,6 +1375,11 @@ async function incrementPrintCount__impl(documentId: string) {
 export async function getBrandsAndCategories() {
   const db = await ensureDb();
   return { brands: withBrandLogos(db.brands), categories: db.categories };
+}
+
+export async function getStorefrontBrandsAndCategories() {
+  const db = await storefront();
+  return { brands: withBrandLogos(db.brands), categories: [...db.categories] };
 }
 
 function restoreStock(db: DbShape, order: Order) {

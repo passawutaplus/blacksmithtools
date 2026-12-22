@@ -11,7 +11,7 @@ import {
   Store,
   Wrench,
 } from "lucide-react";
-import { getBrandsAndCategories, getSettings } from "@/lib/db";
+import { getStorefrontBrandsAndCategories, getStorefrontSettings } from "@/lib/db";
 import { BrandLogo } from "@/components/BrandLogo";
 import { LineTile, LazadaTile, ShopeeTile, TikTokTile, WebsiteTile } from "@/components/ChannelIcons";
 import { WholesaleInquiry } from "@/components/WholesaleInquiry";
@@ -84,7 +84,7 @@ const JUMP = [
 ] as const;
 
 export default async function AboutPage() {
-  const [settings, { brands }] = await Promise.all([getSettings(), getBrandsAndCategories()]);
+  const [settings, { brands }] = await Promise.all([getStorefrontSettings(), getStorefrontBrandsAndCategories()]);
   const compatBrands = COMPAT_SLUGS.map((slug) => brands.find((b) => b.slug === slug)).filter(
     (b): b is NonNullable<typeof b> => Boolean(b),
   );

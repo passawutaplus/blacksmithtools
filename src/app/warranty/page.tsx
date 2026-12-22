@@ -1,4 +1,4 @@
-import { getSettings } from "@/lib/db";
+import { getStorefrontSettings } from "@/lib/db";
 import { PageHeader } from "@/components/PageHeader";
 
 export const metadata = {
@@ -8,7 +8,7 @@ export const metadata = {
 };
 
 export default async function WarrantyPage() {
-  const settings = await getSettings();
+  const settings = await getStorefrontSettings();
   return (
     <>
       <PageHeader

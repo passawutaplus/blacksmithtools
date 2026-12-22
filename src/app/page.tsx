@@ -2,7 +2,7 @@ import { jsonLd as toJsonLd } from "@/lib/json-ld";
 import Image from "next/image";
 import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
-import { listProducts, getSettings, listPublishedReviews } from "@/lib/db";
+import { listStorefrontProducts, getStorefrontSettings, listPublishedReviews } from "@/lib/db";
 import { ReviewSection } from "@/components/ReviewSection";
 import { LandingProductTile } from "@/components/LandingProductTile";
 import { COLLECTION_BANNER } from "@/components/CategoryShowcase";
@@ -15,8 +15,8 @@ export const metadata = { alternates: { canonical: "/" } };
 
 export default async function HomePage() {
   const [{ products: all, categories, brands }, settings, reviews] = await Promise.all([
-    listProducts(),
-    getSettings(),
+    listStorefrontProducts(),
+    getStorefrontSettings(),
     listPublishedReviews(),
   ]);
   const navCats = storefrontCategories(categories);
