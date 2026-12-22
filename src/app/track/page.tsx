@@ -1,4 +1,4 @@
-import { getSettings } from "@/lib/db";
+import { getStorefrontSettings } from "@/lib/db";
 import { PageHeader } from "@/components/PageHeader";
 import { TrackLookup } from "./TrackLookup";
 
@@ -9,7 +9,7 @@ export const metadata = {
 };
 
 export default async function TrackPage() {
-  const settings = await getSettings();
+  const settings = await getStorefrontSettings();
 
   return (
     <>

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { listProducts, getBrandsAndCategories } from "@/lib/db";
+import { listStorefrontProducts, getStorefrontBrandsAndCategories } from "@/lib/db";
 import { ProductCard } from "@/components/ProductCard";
 import { BrandLogo } from "@/components/BrandLogo";
 import { PageHeader } from "@/components/PageHeader";
@@ -11,7 +11,7 @@ export async function generateMetadata({
   params: Promise<{ brand: string }>;
 }): Promise<Metadata> {
   const { brand: slug } = await params;
-  const { brands } = await getBrandsAndCategories();
+  const { brands } = await getStorefrontBrandsAndCategories();
   const brand = brands.find((b) => b.slug === slug);
   if (!brand) return { title: "ไม่พบยี่ห้อ" };
   const own = brand.slug === "blacksmith";
@@ -30,11 +30,11 @@ export default async function BrandShopPage({
   params: Promise<{ brand: string }>;
 }) {
   const { brand: slug } = await params;
-  const { brands } = await getBrandsAndCategories();
+  const { brands } = await getStorefrontBrandsAndCategories();
   const brand = brands.find((b) => b.slug === slug);
   if (!brand) notFound();
 
-  const { products } = await listProducts({ brand: slug });
+  const { products } = await listStorefrontProducts({ brand: slug });
   const own = brand.slug === "blacksmith";
 
   return (

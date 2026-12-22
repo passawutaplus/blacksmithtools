@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Layers, Droplets, ListOrdered, MessageCircle, Truck, RotateCcw, ShieldCheck, Printer, FileDown } from "lucide-react";
-import { getSettings } from "@/lib/db";
+import { getStorefrontSettings } from "@/lib/db";
 import { PrintQuoteForm } from "@/components/PrintQuoteForm";
 import { PrintGuide } from "@/components/PrintGuide";
 import { PrintFlow } from "@/components/PrintFlow";
@@ -77,7 +77,7 @@ const STEPS = [
 ];
 
 export default async function CustomPrintPage() {
-  const settings = await getSettings();
+  const settings = await getStorefrontSettings();
 
   return (
     <div className="bg-white pb-8">

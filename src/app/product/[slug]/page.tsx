@@ -3,7 +3,7 @@ import { shortProductName } from "@/lib/product";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getProductBySlug, listProducts, getSettings, listPublishedReviews, getProductStats } from "@/lib/db";
+import { getProductBySlug, listStorefrontProducts, getStorefrontSettings, listPublishedReviews, getProductStats } from "@/lib/db";
 import { ReviewSection } from "@/components/ReviewSection";
 import { formatTHB } from "@/lib/utils";
 import { getProductBlurb } from "@/lib/parse-product-details";
@@ -58,10 +58,10 @@ export default async function ProductPage({
     redirect(`/product/${encodeURI(product.slug)}`);
   }
   const [{ products: related }, settings, reviews, stats] = await Promise.all([
-    listProducts({
+    listStorefrontProducts({
       brand: brands[0]?.slug,
     }),
-    getSettings(),
+    getStorefrontSettings(),
     listPublishedReviews(product.id),
     getProductStats(product.id),
   ]);
